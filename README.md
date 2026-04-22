@@ -18,6 +18,7 @@ npx playwright install chromium
 
 ```bash
 use-browser init --name "my-task" --description "filling out a form"
+use-browser init --name "my-task" --profile "Default"   # reuse an existing Chrome profile's login state
 ```
 
 ### Navigate and interact
@@ -25,6 +26,10 @@ use-browser init --name "my-task" --description "filling out a form"
 ```bash
 use-browser navigate --sessionId <id> --url https://example.com --snapshot
 use-browser snapshot --sessionId <id>
+use-browser snapshot --sessionId <id> -i              # interactive elements only
+use-browser snapshot --sessionId <id> -c              # compact (strip empty structural nodes)
+use-browser snapshot --sessionId <id> -d 3            # limit ARIA tree depth
+use-browser snapshot --sessionId <id> -s "#main"      # scope to CSS selector
 use-browser click --sessionId <id> --element 'link "More information..."'
 use-browser type --sessionId <id> --element 'textbox "Search"' --text "hello"
 use-browser hover --sessionId <id> --element 'button "Submit"'
@@ -35,6 +40,9 @@ use-browser press-key --sessionId <id> --key "Enter"
 use-browser wait --sessionId <id> --time 2
 use-browser console-logs --sessionId <id> --level error
 use-browser screenshot --sessionId <id> --output ./result.png
+use-browser eval --sessionId <id> --script "document.title"
+use-browser find --sessionId <id> --by role --value button --name "Submit" --action click
+use-browser find --sessionId <id> --by label --value "Email" --action fill --text "me@example.com"
 ```
 
 ### Manage sessions
@@ -44,6 +52,8 @@ use-browser sessions list
 use-browser sessions list --active-only
 use-browser sessions close --sessionId <id>
 use-browser sessions close --sessionId <id> --force   # force-kill by PID
+use-browser sessions close-all                        # close all sessions
+use-browser sessions close-all --force                # force-kill all
 ```
 
 ### JSON output (for scripting)
