@@ -1,6 +1,6 @@
 {
   "name": "use-browser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "CLI tool to launch and control real Chromium browser windows via CDP",
   "bin": {

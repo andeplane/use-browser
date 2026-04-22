@@ -19,6 +19,32 @@ function parseAriaRef(ref: string): { role: string; name: string } {
   return { role: match[1], name: match[2] };
 }
 
+async function findLocator(page: Page, role: string, name: string) {
+  // Try main page first
+  try {
+    const locator = page.getByRole(role as any, { name });
+    if (await locator.count() > 0) return locator;
+  } catch { /* skip */ }
+
+  // Try frameLocator('iframe') — searches inside all iframes recursively
+  try {
+    const locator = page.frameLocator('iframe').getByRole(role as any, { name });
+    if (await locator.count() > 0) return locator;
+  } catch { /* skip */ }
+
+  // Walk page.frames() directly as last resort
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    try {
+      const locator = frame.getByRole(role as any, { name });
+      if (await locator.count() > 0) return locator;
+    } catch { /* skip */ }
+  }
+
+  // Not found — return main page locator so Playwright throws a descriptive error
+  return page.getByRole(role as any, { name });
+}
+
 export async function takeScreenshot(page: Page): Promise<Buffer> {
   return page.screenshot({ timeout: 30_000 });
 }
@@ -36,27 +62,46 @@ export async function captureSnapshot(page: Page): Promise<PageSnapshot> {
     ariaTree = snapshot ? JSON.stringify(snapshot, null, 2) : '(empty)';
   }
 
+  // Append ARIA snapshots from child frames (iframes) with explicit labels.
+  // CDP bypasses same-origin policy so cross-origin iframes are accessible.
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    try {
+      const frameUrl = frame.url();
+      const frameTree = await frame.locator(':root').ariaSnapshot();
+      if (frameTree) {
+        ariaTree += `\n\n--- iframe: ${frameUrl || '(unknown)'} ---\n${frameTree}`;
+      }
+    } catch {
+      // Cross-origin restriction or detached frame — skip
+    }
+  }
+
   return { url, title, ariaTree };
 }
 
 export async function clickElement(page: Page, ref: string): Promise<void> {
   const { role, name } = parseAriaRef(ref);
-  await page.getByRole(role as any, { name }).click({ timeout: 30_000 });
+  const locator = await findLocator(page, role, name);
+  await locator.click({ timeout: 30_000 });
 }
 
 export async function typeText(page: Page, ref: string, text: string): Promise<void> {
   const { role, name } = parseAriaRef(ref);
-  await page.getByRole(role as any, { name }).fill(text, { timeout: 30_000 });
+  const locator = await findLocator(page, role, name);
+  await locator.fill(text, { timeout: 30_000 });
 }
 
 export async function hoverElement(page: Page, ref: string): Promise<void> {
   const { role, name } = parseAriaRef(ref);
-  await page.getByRole(role as any, { name }).hover({ timeout: 30_000 });
+  const locator = await findLocator(page, role, name);
+  await locator.hover({ timeout: 30_000 });
 }
 
 export async function selectOption(page: Page, ref: string, value: string): Promise<void> {
   const { role, name } = parseAriaRef(ref);
-  await page.getByRole(role as any, { name }).selectOption(value, { timeout: 30_000 });
+  const locator = await findLocator(page, role, name);
+  await locator.selectOption(value, { timeout: 30_000 });
 }
 
 export async function pressKey(page: Page, key: string): Promise<void> {

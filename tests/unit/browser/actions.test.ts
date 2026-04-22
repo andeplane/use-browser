@@ -11,8 +11,23 @@ import {
   takeScreenshot,
 } from '../../../src/browser/actions.js';
 
-function makePage(overrides: Partial<Record<string, any>> = {}): Page {
+function makeLocator() {
   return {
+    count: vi.fn().mockResolvedValue(1),
+    click: vi.fn().mockResolvedValue(undefined),
+    fill: vi.fn().mockResolvedValue(undefined),
+    hover: vi.fn().mockResolvedValue(undefined),
+    selectOption: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function makePage(overrides: Partial<Record<string, any>> = {}): Page {
+  const locator = makeLocator();
+  const mainFrame = {
+    getByRole: vi.fn().mockReturnValue(locator),
+    url: vi.fn().mockReturnValue('https://example.com'),
+  };
+  const page: any = {
     url: vi.fn().mockReturnValue('https://example.com'),
     title: vi.fn().mockResolvedValue('Example Domain'),
     accessibility: {
@@ -21,15 +36,13 @@ function makePage(overrides: Partial<Record<string, any>> = {}): Page {
     screenshot: vi.fn().mockResolvedValue(Buffer.from('png-data')),
     waitForTimeout: vi.fn().mockResolvedValue(undefined),
     evaluate: vi.fn().mockResolvedValue([]),
-    getByRole: vi.fn().mockReturnValue({
-      click: vi.fn().mockResolvedValue(undefined),
-      fill: vi.fn().mockResolvedValue(undefined),
-      hover: vi.fn().mockResolvedValue(undefined),
-      selectOption: vi.fn().mockResolvedValue(undefined),
-    }),
+    getByRole: vi.fn().mockReturnValue(locator),
     keyboard: { press: vi.fn().mockResolvedValue(undefined) },
+    frames: vi.fn().mockReturnValue([mainFrame]),
+    mainFrame: vi.fn().mockReturnValue(mainFrame),
     ...overrides,
-  } as unknown as Page;
+  };
+  return page as unknown as Page;
 }
 
 function makeContext(): BrowserContext {
@@ -101,10 +114,11 @@ describe('installConsoleLogCollector', () => {
 });
 
 describe('clickElement', () => {
-  it('parses ARIA ref and calls getByRole().click()', async () => {
+  it('parses ARIA ref and calls getByRole().click() on the frame', async () => {
     const page = makePage();
     await clickElement(page, 'link "More information..."');
-    expect(page.getByRole).toHaveBeenCalledWith('link', { name: 'More information...' });
+    const frame = (page.frames as any)()[0];
+    expect(frame.getByRole).toHaveBeenCalledWith('link', { name: 'More information...' });
   });
 
   it('throws on invalid ref format', async () => {
@@ -114,10 +128,11 @@ describe('clickElement', () => {
 });
 
 describe('typeText', () => {
-  it('parses ARIA ref and fills text', async () => {
+  it('parses ARIA ref and fills text on the frame', async () => {
     const page = makePage();
     await typeText(page, 'textbox "Search"', 'hello world');
-    expect(page.getByRole).toHaveBeenCalledWith('textbox', { name: 'Search' });
+    const frame = (page.frames as any)()[0];
+    expect(frame.getByRole).toHaveBeenCalledWith('textbox', { name: 'Search' });
   });
 });
 
