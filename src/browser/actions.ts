@@ -12,6 +12,53 @@ export interface PageSnapshot {
   ariaTree: string;
 }
 
+export interface SnapshotFilters {
+  interactive?: boolean;
+  compact?: boolean;
+  depth?: number;
+  selector?: string;
+}
+
+const INTERACTIVE_ROLES = new Set([
+  'button', 'link', 'textbox', 'combobox', 'listbox', 'option',
+  'checkbox', 'radio', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+  'tab', 'treeitem', 'slider', 'spinbutton', 'searchbox', 'switch',
+  'scrollbar', 'select',
+]);
+
+const STRUCTURAL_ROLES = new Set([
+  'generic', 'presentation', 'none', 'rowgroup', 'group',
+]);
+
+function filterAriaTree(yaml: string, opts: SnapshotFilters): string {
+  if (!opts.interactive && !opts.compact) return yaml;
+
+  const lines = yaml.split('\n');
+
+  if (opts.interactive) {
+    return lines
+      .filter((line) => {
+        const m = line.match(/^(\s*)- (\w[\w-]*)/);
+        return !m || INTERACTIVE_ROLES.has(m[2]);
+      })
+      .map((line) => line.replace(/^\s+/, ''))
+      .join('\n');
+  }
+
+  if (opts.compact) {
+    return lines
+      .filter((line) => {
+        const m = line.match(/^(\s*)- (\w[\w-]*)(.*)/);
+        if (!m) return true;
+        const hasName = /"/.test(m[3]);
+        return !(STRUCTURAL_ROLES.has(m[2]) && !hasName);
+      })
+      .join('\n');
+  }
+
+  return yaml;
+}
+
 function parseAriaRef(ref: string): { role: string; name: string } {
   // Supports format: 'role "name"' e.g. 'link "More information..."'
   const match = ref.match(/^(\w+)\s+"(.+)"$/);
@@ -49,14 +96,19 @@ export async function takeScreenshot(page: Page): Promise<Buffer> {
   return page.screenshot({ timeout: 30_000 });
 }
 
-export async function captureSnapshot(page: Page): Promise<PageSnapshot> {
+export async function captureSnapshot(page: Page, filters: SnapshotFilters = {}): Promise<PageSnapshot> {
   const url = page.url();
   const title = await page.title();
 
+  const ariaOpts = filters.depth !== undefined ? { depth: filters.depth } : {};
+
   let ariaTree: string;
   try {
-    // playwright >= 1.46 has ariaSnapshot()
-    ariaTree = await (page as any).ariaSnapshot();
+    if (filters.selector) {
+      ariaTree = await page.locator(filters.selector).ariaSnapshot(ariaOpts);
+    } else {
+      ariaTree = await (page as any).ariaSnapshot(ariaOpts);
+    }
   } catch {
     const snapshot = await (page as any).accessibility?.snapshot();
     ariaTree = snapshot ? JSON.stringify(snapshot, null, 2) : '(empty)';
@@ -77,7 +129,62 @@ export async function captureSnapshot(page: Page): Promise<PageSnapshot> {
     }
   }
 
+  ariaTree = filterAriaTree(ariaTree, filters);
+
   return { url, title, ariaTree };
+}
+
+export async function evaluateScript(page: Page, script: string): Promise<unknown> {
+  return page.evaluate(script);
+}
+
+export type FindBy = 'role' | 'text' | 'label' | 'placeholder' | 'testid';
+export type FindAction = 'click' | 'hover' | 'fill';
+
+export async function findAndAct(
+  page: Page,
+  by: FindBy,
+  value: string,
+  action: FindAction,
+  opts: { name?: string; fillText?: string } = {}
+): Promise<void> {
+  let locator;
+
+  if (by === 'role') {
+    // Reuse findLocator which already handles main page + frameLocator + frames()
+    locator = await findLocator(page, value, opts.name ?? '');
+  } else {
+    // For text/label/placeholder/testid: try main page then frameLocator
+    const strategies = [
+      () => {
+        if (by === 'text') return page.getByText(value, { exact: false });
+        if (by === 'label') return page.getByLabel(value);
+        if (by === 'placeholder') return page.getByPlaceholder(value);
+        return page.getByTestId(value);
+      },
+      () => {
+        if (by === 'text') return page.frameLocator('iframe').getByText(value, { exact: false });
+        if (by === 'label') return page.frameLocator('iframe').getByLabel(value);
+        if (by === 'placeholder') return page.frameLocator('iframe').getByPlaceholder(value);
+        return page.frameLocator('iframe').getByTestId(value);
+      },
+    ];
+
+    for (const strategy of strategies) {
+      try {
+        const candidate = strategy();
+        if ((await candidate.count()) > 0) { locator = candidate; break; }
+      } catch { /* try next */ }
+    }
+  }
+
+  if (!locator || (by !== 'role' && (await locator.count()) === 0)) {
+    throw new Error(`Element not found: ${by}="${value}"`);
+  }
+
+  if (action === 'click') await locator.click({ timeout: 30_000 });
+  else if (action === 'hover') await locator.hover({ timeout: 30_000 });
+  else if (action === 'fill') await locator.fill(opts.fillText ?? '', { timeout: 30_000 });
 }
 
 export async function clickElement(page: Page, ref: string): Promise<void> {

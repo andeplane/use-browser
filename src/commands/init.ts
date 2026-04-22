@@ -12,6 +12,7 @@ import { SessionManager } from '../session/manager.js';
 const InitOptionsSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   description: z.string().max(255).default(''),
+  profile: z.string().optional(),
   json: z.boolean().default(false),
 });
 
@@ -21,6 +22,7 @@ export function createInitCommand(): Command {
     .description('Launch a new detached browser session')
     .option('--name <name>', 'Human-readable label for the session')
     .option('--description <text>', 'Optional description', '')
+    .option('--profile <name|path>', 'Chrome profile name (e.g. Default) or path to reuse login state')
     .option('--json', 'Output session metadata as JSON', false)
     .action(async (opts) => {
       const options = InitOptionsSchema.parse(opts);
@@ -30,7 +32,7 @@ export function createInitCommand(): Command {
       await fs.mkdir(screenshotsDir, { recursive: true });
 
       try {
-        const { pid, wsEndpoint, userDataDir } = await launchDetached(id);
+        const { pid, wsEndpoint, userDataDir } = await launchDetached(id, options.profile);
 
         // Install console log collector
         const { browser, context } = await connectToSession({

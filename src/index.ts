@@ -15,6 +15,8 @@ import { createGoForwardCommand } from './commands/go-forward.js';
 import { createPressKeyCommand } from './commands/press-key.js';
 import { createWaitCommand } from './commands/wait.js';
 import { createConsoleLogsCommand } from './commands/console-logs.js';
+import { createEvalCommand } from './commands/eval.js';
+import { createFindCommand } from './commands/find.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json') as { version: string; description: string };
@@ -40,6 +42,8 @@ program.addCommand(createGoForwardCommand());
 program.addCommand(createPressKeyCommand());
 program.addCommand(createWaitCommand());
 program.addCommand(createConsoleLogsCommand());
+program.addCommand(createEvalCommand());
+program.addCommand(createFindCommand());
 
 async function main() {
   try {

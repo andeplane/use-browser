@@ -114,11 +114,10 @@ describe('installConsoleLogCollector', () => {
 });
 
 describe('clickElement', () => {
-  it('parses ARIA ref and calls getByRole().click() on the frame', async () => {
+  it('parses ARIA ref and calls getByRole().click()', async () => {
     const page = makePage();
     await clickElement(page, 'link "More information..."');
-    const frame = (page.frames as any)()[0];
-    expect(frame.getByRole).toHaveBeenCalledWith('link', { name: 'More information...' });
+    expect(page.getByRole).toHaveBeenCalledWith('link', { name: 'More information...' });
   });
 
   it('throws on invalid ref format', async () => {
@@ -128,11 +127,10 @@ describe('clickElement', () => {
 });
 
 describe('typeText', () => {
-  it('parses ARIA ref and fills text on the frame', async () => {
+  it('parses ARIA ref and fills text', async () => {
     const page = makePage();
     await typeText(page, 'textbox "Search"', 'hello world');
-    const frame = (page.frames as any)()[0];
-    expect(frame.getByRole).toHaveBeenCalledWith('textbox', { name: 'Search' });
+    expect(page.getByRole).toHaveBeenCalledWith('textbox', { name: 'Search' });
   });
 });
 

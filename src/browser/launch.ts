@@ -4,6 +4,25 @@ import path from 'node:path';
 import os from 'node:os';
 import { chromium } from 'playwright';
 
+function resolveChromeProfile(profile: string): { userDataDir: string; profileDir?: string } {
+  // Absolute or relative path — use as userDataDir directly
+  if (profile.startsWith('/') || profile.startsWith('.') || profile.startsWith('~')) {
+    const resolved = profile.startsWith('~')
+      ? path.join(os.homedir(), profile.slice(1))
+      : path.resolve(profile);
+    return { userDataDir: resolved };
+  }
+
+  // Named profile (e.g. "Default", "Profile 1") — look up in Chrome's data dir
+  const chromeDataDirs: Record<string, string> = {
+    darwin: path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome'),
+    linux: path.join(os.homedir(), '.config', 'google-chrome'),
+    win32: path.join(os.homedir(), 'AppData', 'Local', 'Google', 'Chrome', 'User Data'),
+  };
+  const dataDir = chromeDataDirs[process.platform] ?? chromeDataDirs['linux'];
+  return { userDataDir: dataDir, profileDir: profile };
+}
+
 export class ChromiumNotInstalledError extends Error {
   constructor() {
     super('Chromium is not installed. Run: npx playwright install chromium');
@@ -27,7 +46,7 @@ async function waitForDevToolsPort(userDataDir: string, timeoutMs = 10_000): Pro
   throw new Error('Timed out waiting for Chromium DevToolsActivePort after 10s');
 }
 
-export async function launchDetached(id: string): Promise<{
+export async function launchDetached(id: string, profile?: string): Promise<{
   pid: number;
   wsEndpoint: string;
   userDataDir: string;
@@ -39,8 +58,17 @@ export async function launchDetached(id: string): Promise<{
     throw new ChromiumNotInstalledError();
   }
 
-  const userDataDir = path.join(os.tmpdir(), `use-browser-${id}`);
-  await fs.mkdir(userDataDir, { recursive: true });
+  let userDataDir: string;
+  const extraArgs: string[] = [];
+
+  if (profile) {
+    const resolved = resolveChromeProfile(profile);
+    userDataDir = resolved.userDataDir;
+    if (resolved.profileDir) extraArgs.push(`--profile-directory=${resolved.profileDir}`);
+  } else {
+    userDataDir = path.join(os.tmpdir(), `use-browser-${id}`);
+    await fs.mkdir(userDataDir, { recursive: true });
+  }
 
   const proc = spawn(
     execPath,
@@ -49,6 +77,7 @@ export async function launchDetached(id: string): Promise<{
       `--user-data-dir=${userDataDir}`,
       '--no-first-run',
       '--no-default-browser-check',
+      ...extraArgs,
       'about:blank',
     ],
     { detached: true, stdio: 'ignore' }
